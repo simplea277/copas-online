@@ -339,3 +339,33 @@ test('isValidSubscription : rejette un abonnement sans clés, vide, ou non-objet
     process.exitCode = 1;
   }
 })();
+
+// --- Absence (malade, etc.) ------------------------------------------------------
+
+(async () => {
+  const name = 'absence : aucune notification les jours d\'absence, reprise ensuite';
+  try {
+    const push = require('./push');
+    const now = parisInstant(2026, 12, 1, 10, 0); // mardi
+    // Validations
+    assert.strictEqual(push.setAbsentUntil('pas-une-date', now), 'Date invalide.');
+    assert.strictEqual(push.setAbsentUntil('2026-02-30', now), 'Date invalide.');
+    assert.strictEqual(push.setAbsentUntil('2026-11-30', now), 'Cette date est déjà passée.');
+    assert.ok(push.setAbsentUntil('2027-06-01', now)); // > 60 jours
+    // Absent mardi et mercredi
+    assert.strictEqual(push.setAbsentUntil('2026-12-02', now), null);
+    assert.strictEqual(push.getAbsentUntil(now), '2026-12-02');
+    assert.strictEqual(push.getAbsentUntil(parisInstant(2026, 12, 2, 10, 0)), '2026-12-02');
+    // Jeudi : l'absence est terminée et s'efface toute seule
+    assert.strictEqual(push.getAbsentUntil(parisInstant(2026, 12, 3, 10, 0)), null);
+    // Annulation
+    push.setAbsentUntil('2026-12-01', now);
+    assert.strictEqual(push.setAbsentUntil(null, now), null);
+    assert.strictEqual(push.getAbsentUntil(now), null);
+    console.log(`✅ ${name}`);
+  } catch (e) {
+    console.log(`❌ ${name}`);
+    console.log('   ', e.message);
+    process.exitCode = 1;
+  }
+})();

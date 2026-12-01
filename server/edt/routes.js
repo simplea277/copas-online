@@ -35,6 +35,19 @@ router.post('/edt/api/subscribe', (req, res) => {
   res.json({ ok: true });
 });
 
+// Absence (malade, etc.) : coupe les notifications jusqu'à une date incluse.
+router.get('/edt/api/absence', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ absentUntil: push.getAbsentUntil() });
+});
+
+router.post('/edt/api/absence', (req, res) => {
+  const until = req.body ? req.body.until : undefined;
+  const error = push.setAbsentUntil(until === undefined ? 'invalide' : until);
+  if (error) return res.status(400).json({ error });
+  res.json({ absentUntil: push.getAbsentUntil() });
+});
+
 router.post('/edt/api/test-push', async (req, res) => {
   try {
     const result = await push.sendTestPush();
