@@ -14,7 +14,8 @@
     scheduleData: null, // { weeklySchedule, schoolTimetable, offPeriods }
     selectedWeekDay: null,
     notifPermission: (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported',
-    subscriptionText: null
+    subscriptionText: null,
+    absentUntil: null // 'YYYY-MM-DD' (inclus) ou null — voir la section Absence
   };
 
   var WEEK_DAY_ORDER = ['tuesday', 'wednesday', 'thursday', 'friday'];
@@ -116,6 +117,11 @@
     var status = currentStatus();
     clear(view);
     if (!status) return;
+
+    if (isAbsentToday()) {
+      view.appendChild(text('div', 'absence-banner',
+        '🤒 Absent · notifications coupées ' + describeAbsenceEnd()));
+    }
 
     if (status.state === 'in-shift') {
       var card = el('div', 'now-card');
@@ -561,6 +567,98 @@
       });
   }
 
+  // --- Absence (malade, etc.) -------------------------------------------------------
+  //
+  // Le serveur garde la date de fin d'absence en mémoire et n'envoie aucune
+  // notification jusqu'à cette date incluse. Elle est aussi mémorisée dans le
+  // téléphone (localStorage) et renvoyée à chaque ouverture de l'app, au cas
+  // où le serveur aurait redémarré entre-temps (voir syncAbsenceWithServer).
+
+  var ABSENCE_STORAGE_KEY = 'edt:absentUntil';
+
+  function todayStr() { return core.parisParts(new Date()).dateStr; }
+
+  function isAbsentToday() {
+    return !!state.absentUntil && state.absentUntil >= todayStr();
+  }
+
+  function describeAbsenceEnd() {
+    if (!state.absentUntil) return '';
+    if (state.absentUntil === todayStr()) return "pour aujourd'hui";
+    return "jusqu'au " + core.formatDateStrShort(state.absentUntil) + ' inclus';
+  }
+
+  function readStoredAbsence() {
+    try { return localStorage.getItem(ABSENCE_STORAGE_KEY); } catch (e) { return null; }
+  }
+
+  function storeAbsence(until) {
+    try {
+      if (until) localStorage.setItem(ABSENCE_STORAGE_KEY, until);
+      else localStorage.removeItem(ABSENCE_STORAGE_KEY);
+    } catch (e) { /* stockage indisponible : le serveur reste la référence */ }
+  }
+
+  function applyAbsence(until) {
+    state.absentUntil = until || null;
+    storeAbsence(state.absentUntil);
+    renderAbsenceSection();
+    render();
+  }
+
+  function postAbsence(until) {
+    return fetch('/edt/api/absence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ until: until })
+    }).then(function (res) {
+      return res.json().then(function (body) {
+        if (!res.ok) throw new Error(body && body.error ? body.error : 'Erreur ' + res.status);
+        return body.absentUntil || null;
+      });
+    });
+  }
+
+  function setAbsence(until) {
+    postAbsence(until)
+      .then(applyAbsence)
+      .catch(function (e) { alert("Impossible d'enregistrer l'absence : " + e.message); });
+  }
+
+  // À chaque ouverture : si le serveur a oublié une absence encore en cours
+  // (redémarrage), on la lui renvoie ; sinon on reprend ce que dit le serveur.
+  function syncAbsenceWithServer() {
+    var stored = readStoredAbsence();
+    fetch('/edt/api/absence', { cache: 'no-store' })
+      .then(function (res) { return res.json(); })
+      .then(function (body) {
+        var serverUntil = body.absentUntil || null;
+        if (!serverUntil && stored && stored >= todayStr()) {
+          return postAbsence(stored).then(applyAbsence);
+        }
+        applyAbsence(serverUntil);
+      })
+      .catch(function () {
+        // Serveur injoignable : on affiche au moins ce que le téléphone sait.
+        if (stored && stored >= todayStr()) { state.absentUntil = stored; render(); }
+      });
+  }
+
+  function renderAbsenceSection() {
+    var status = $('absence-status');
+    if (!status) return;
+    var absent = isAbsentToday();
+    status.textContent = absent
+      ? 'Notifications coupées ' + describeAbsenceEnd() + '.'
+      : 'Tu es noté présent : les notifications sont actives.';
+    status.className = absent ? 'active' : '';
+    $('absence-controls').hidden = absent;
+    $('btn-absence-cancel').hidden = !absent;
+    var input = $('absence-until');
+    input.min = todayStr();
+    if (!input.value || input.value < todayStr()) input.value = todayStr();
+  }
+
   function setupSettings() {
     var overlay = $('settings-overlay');
     $('btn-settings').addEventListener('click', function () {
@@ -568,8 +666,16 @@
       $('install-hint').hidden = isStandalone();
       updateNotifStatus(describeNotifPermission());
       renderOffPeriodsList();
+      renderAbsenceSection();
       renderServerStatus();
     });
+    $('btn-absent-today').addEventListener('click', function () { setAbsence(todayStr()); });
+    $('btn-absent-until').addEventListener('click', function () {
+      var value = $('absence-until').value;
+      if (!value) { alert('Choisis une date.'); return; }
+      setAbsence(value);
+    });
+    $('btn-absence-cancel').addEventListener('click', function () { setAbsence(null); });
     $('btn-close-settings').addEventListener('click', function () { overlay.hidden = true; });
     overlay.addEventListener('click', function (e) {
       if (e.target === overlay) overlay.hidden = true;
@@ -592,6 +698,7 @@
     setupTabs();
     setupSettings();
     registerServiceWorkerAndResendSubscription();
+    syncAbsenceWithServer();
     fetchSchedule();
     setInterval(render, 1000);
   }

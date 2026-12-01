@@ -915,7 +915,14 @@ joueurs..." échoue occasionnellement (observé plusieurs fois lors de
 sessions différentes, toujours résolu par une simple relance) — cause
 exacte non creusée, vraisemblablement une combinaison de mains rare dans la
 simulation aléatoire. Si `npm test` échoue sur CE test précis et sur rien
-d'autre, relancer avant de creuser plus loin.
+d'autre, relancer avant de creuser plus loin. **Constaté le 2026-12-01 :
+échoue désormais ~9 fois sur 10, y compris sur `main` sans aucune
+modification** (vérifié dans un worktree propre) — n'est plus "occasionnel".
+Comme `npm test` enchaîne les fichiers avec `&&`, cet échec empêche les
+tests suivants (bots, EDT) de tourner : lancer alors directement
+`node server/edt/schedule.test.js` et `node server/edt/keepalive.test.js`.
+Non corrigé (le jeu ne doit pas être modifié sans demande explicite) — à
+proposer à l'utilisateur.
 
 **Pour un test de bout en bout plus poussé** (comme fait au fil de cette
 session) : installer temporairement `socket.io-client` et/ou `playwright` avec
@@ -1211,6 +1218,28 @@ données d'autrui) : c'est juste resté cohérent avec le pattern déjà en plac
     `sentKeys` (Set en mémoire, clé = date+évènement+décalage) empêche tout
     doublon ; purgée chaque jour des clés d'un jour différent
     (`pruneSentKeys`) pour ne pas grossir indéfiniment.
+  - **Absence (malade, etc.), ajoutée le 2026-12-01** : section "Absence
+    (malade…)" en tête des Réglages ⚙ — bouton "Absent aujourd'hui" ou
+    "absent jusqu'au [date]" (60 jours max), bouton "Annuler l'absence".
+    Tant que la date du jour (heure de Paris) est ≤ `absentUntil`, `tick()`
+    n'envoie aucune notification (`setAbsentUntil`/`getAbsentUntil` dans
+    `push.js`, routes `GET`/`POST /edt/api/absence` dans `routes.js`) ; une
+    absence passée s'efface toute seule. Bandeau orange "🤒 Absent ·
+    notifications coupées…" en haut de la vue Maintenant tant qu'elle dure.
+    **Gardée en mémoire seulement côté serveur** (comme l'abonnement) : la
+    page la mémorise aussi dans le téléphone (`localStorage`,
+    `edt:absentUntil`) et la renvoie au serveur à chaque ouverture
+    (`syncAbsenceWithServer` dans `edt.js`) s'il l'a oubliée. Limite connue :
+    si le serveur redémarre pendant une absence ET que l'app n'est pas
+    rouverte, les notifications reprennent jusqu'à la prochaine ouverture.
+    Rendue rare par l'auto-ping ; si ça gêne, persister dans Supabase (table
+    à créer, déjà configuré pour /nutrition). Testé : `schedule.test.js`,
+    simulation d'une journée (0 notif le jour d'absence, 19 le lendemain
+    mercredi), Playwright iPhone (boutons, bandeau, redémarrage serveur puis
+    réouverture de l'app → absence renvoyée, annulation, plusieurs jours).
+    Piège rencontré : le `display: block` des boutons des Réglages l'emporte
+    sur l'attribut `[hidden]` → règle `#absence-section [hidden] { display:
+    none; }` en fin de `edt.css`.
   - **Abonnement expiré (404/410)** : logué clairement côté serveur et
     l'abonnement en mémoire est effacé (`subscription = null`), plutôt que
     de continuer à tenter d'envoyer dans le vide.

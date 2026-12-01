@@ -339,6 +339,48 @@ html, body {
   margin-bottom: 14px;
 }
 
+#absence-section {
+  margin-bottom: 18px;
+}
+#absence-status {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+#absence-status.active {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #f2994a;
+  background: rgba(242, 153, 74, 0.15);
+  font-weight: 700;
+}
+#absence-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 14px;
+}
+#absence-range input {
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: inherit;
+  min-height: 40px;
+}
+.absence-banner {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #f2994a;
+  background: rgba(242, 153, 74, 0.15);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
 #off-periods-section, #server-status-section {
   margin-bottom: 18px;
 }
@@ -367,7 +409,7 @@ html, body {
 .server-status-row.warn .value {
   color: #e5484d;
 }
-#off-periods-section h3, #server-status-section h3 {
+#off-periods-section h3, #server-status-section h3, #absence-section h3 {
   margin: 0 0 8px;
   font-size: 14px;
   color: var(--text-muted);
@@ -430,7 +472,9 @@ html, body {
 
 button#btn-enable-notifs,
 button#btn-test-push,
-button#btn-copy-subscription {
+button#btn-copy-subscription,
+button#btn-absent-today,
+button#btn-absence-cancel {
   display: block;
   width: 100%;
   padding: 13px;
@@ -445,6 +489,19 @@ button#btn-copy-subscription {
 }
 button#btn-test-push { background: var(--border); color: var(--text); }
 button#btn-copy-subscription { background: var(--border); color: var(--text); }
+button#btn-absent-today { background: #f2994a; }
+button#btn-absence-cancel { background: var(--border); color: var(--text); }
+button#btn-absent-until {
+  padding: 9px 16px;
+  min-height: 40px;
+  border: none;
+  border-radius: 10px;
+  background: var(--border);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
 
 #subscription-json {
   width: 100%;
@@ -460,3 +517,10 @@ button#btn-copy-subscription { background: var(--border); color: var(--text); }
 
 /* Empêche tout défilement horizontal parasite */
 html, body { overflow-x: hidden; }
+
+/* Le style "display: block" des boutons ci-dessus l'emporterait sinon sur
+   l'attribut [hidden] (bouton "Annuler l'absence" visible alors qu'on est
+   présent). */
+#absence-section [hidden] {
+  display: none;
+}

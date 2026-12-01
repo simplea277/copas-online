@@ -95,6 +95,41 @@ if (process.env.PUSH_SUBSCRIPTION) {
   }
 }
 
+// --- Absence (malade, etc.) ----------------------------------------------------
+//
+// absentUntil = 'YYYY-MM-DD' (inclus) ou null. Tant que la date du jour (heure
+// de Paris) est <= absentUntil, la boucle n'envoie aucune notification.
+// Gardé en mémoire seulement (comme l'abonnement) : la page /edt/ le mémorise
+// aussi dans le téléphone (localStorage) et le renvoie à chaque ouverture,
+// au cas où le serveur aurait redémarré entre-temps.
+const MAX_ABSENCE_DAYS = 60;
+let absentUntil = null;
+
+function isValidDateStr(str) {
+  if (typeof str !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+  const [y, m, d] = str.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+// Renvoie null si tout va bien, sinon un message d'erreur en français.
+function setAbsentUntil(until, now) {
+  if (until === null) { absentUntil = null; return null; }
+  if (!isValidDateStr(until)) return 'Date invalide.';
+  const today = core.parisParts(now || new Date());
+  if (until < today.dateStr) return 'Cette date est déjà passée.';
+  const max = core.addDaysToDate(today.year, today.month, today.day, MAX_ABSENCE_DAYS);
+  if (until > core.dateKey(max.year, max.month, max.day)) return `Absence limitée à ${MAX_ABSENCE_DAYS} jours.`;
+  absentUntil = until;
+  return null;
+}
+
+function getAbsentUntil(now) {
+  // Une absence terminée s'efface toute seule.
+  if (absentUntil && absentUntil < core.parisParts(now || new Date()).dateStr) absentUntil = null;
+  return absentUntil;
+}
+
 function setSubscription(sub) {
   subscription = sub || null;
 }
@@ -168,6 +203,7 @@ async function tick(now) {
   pruneSentKeys(parts.dateStr);
 
   if (!subscription || !configured) return;
+  if (getAbsentUntil(now)) return; // absent (malade, etc.) : aucune notification
 
   const dayInfo = schedule.getDayInfo(parts.year, parts.month, parts.day);
   if (dayInfo.type !== 'work') return;
@@ -217,6 +253,8 @@ module.exports = {
   setSubscription,
   getSubscription,
   isConfigured,
+  setAbsentUntil,
+  getAbsentUntil,
   sendPush,
   sendTestPush,
   start,
